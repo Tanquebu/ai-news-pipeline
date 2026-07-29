@@ -10,6 +10,7 @@ use App\Services\AnthropicService;
 use App\Services\Embedding\OpenAIEmbeddingDriver;
 use App\Services\Embedding\VoyageEmbeddingDriver;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\URL;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -36,5 +37,13 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(LLMClient::class, AnthropicService::class);
     }
 
-    public function boot(): void {}
+    public function boot(): void
+    {
+        // TLS termina in Tailscale Serve prima di arrivare al container in HTTP.
+        // In produzione gli URL generati dall'app devono restare HTTPS senza
+        // fidarsi di header inviabili da client remoti.
+        if ($this->app->environment('production')) {
+            URL::forceScheme('https');
+        }
+    }
 }
