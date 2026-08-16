@@ -86,7 +86,7 @@ L'aggiornamento del prompt sorgente è un deliverable della Fase 1.
 
 | Tabella | Colonne principali |
 |---|---|
-| `reports` | id, report_date, source_ai, payload (jsonb), payload_hash (sha256, **unique globale**), ingested_at, archived_at (nullable) |
+| `reports` | id, report_date, source_ai, ingest_mode (manual/automated), status (pre_approved/pending_review/approved), payload (jsonb), payload_hash (sha256, **unique globale**), ingested_at, archived_at (nullable) |
 | `news_items` | id, report_id, section (enum), title, summary, entities (jsonb), event_date (**nullable**), raw_tags (jsonb), importance_self_rated (**nullable**, 1-5), embedding (vector(1536)), cluster_id (nullable) |
 | `news_item_sources` | id, news_item_id, name, url, position (preserva l'ordine originale nel JSON) |
 | `clusters` | id, canonical_title, canonical_summary, first_seen_at, last_seen_at, consensus_count, novelty_score, importance_avg, topic_match_score, total_score, status (active/archived) |
@@ -102,6 +102,11 @@ L'aggiornamento del prompt sorgente è un deliverable della Fase 1.
 
 - `news_item_sources` è una tabella separata e non un campo `jsonb` su `news_items` per supportare query del tipo "tutti gli URL di fonte aggregati dentro il cluster X" (utile per generare riferimenti nei post LinkedIn e articoli) e analisi future per testata (`name`).
 - `event_date` nullable: non tutte le notizie hanno una data evento esplicita ("questa settimana", "in corso", o l'AI non la dichiara). Meglio nullable che inventata.
+- `reports.ingest_mode` + `reports.status`: due canali di ingest sono sempre distinti e tracciati.
+  - `reports:ingest` (CLI, incolla manuale da chat) → sempre `ingest_mode=manual`, `status=pre_approved` (nessun gate: è già un umano che ha letto l'output e lo sta ingestando).
+  - `POST /api/reports/ingest` (canale automatizzato, usato da agent tipo Claude Code/Codex orchestrati da mac/pm-agent) → sempre `ingest_mode=automated`, `status=pending_review`, a prescindere da cosa dichiara il payload. La modalità è determinata dal canale usato, non da un campo lato client, per non essere falsificabile.
+  - Per `ingest_mode=automated`, `source_ai` deve appartenere a una whitelist di identificatori canonici degli agent (`claude-code`, `codex`), per restare distinguibile dai report da chat anche se il modello sottostante si autodescrive diversamente (es. "gpt-5").
+  - Quando `status=pending_review`, `EmbedNewsItemJob` non viene dispatchato all'ingest: i news_items restano creati ma non entrano nel flusso embed → cluster finché un umano non approva. Approvazione via `POST /api/reports/{report}/approve` (bottone "Approva" nella UI Report, canale primario) oppure `artisan reports:approve <report_id>` (CLI, facoltativo) — entrambi passano da `App\Actions\ApproveReportAction`, status → `approved` + dispatch dei job.
 - `importance_self_rated` nullable: alcune AI omettono il campo. Nello scoring (Fase 3) si applica `COALESCE(importance_self_rated, 3)` come fallback al valore mediano.
 - `payload_hash` unique globale: poiché il payload include `source_ai`, una collisione tra AI diverse è impossibile per costruzione. Calcolato via `App\Support\CanonicalJson::hash()` (vedi Fase 1).
 

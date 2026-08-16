@@ -42,6 +42,7 @@ Route::middleware(ApiTokenAuth::class)->group(function () {
     Route::get('/reports/generators', [ReportController::class, 'generators']);
     Route::get('/reports/{report}', [ReportController::class, 'show']);
     Route::post('/reports/ingest', [ReportController::class, 'ingest']);
+    Route::post('/reports/{report}/approve', [ReportController::class, 'approve']);
     Route::post('/reports/{report}/archive', [ReportController::class, 'archive']);
     Route::post('/reports/{report}/unarchive', [ReportController::class, 'unarchive']);
     Route::delete('/reports/{report}', [ReportController::class, 'destroy']);

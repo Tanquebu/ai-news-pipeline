@@ -58,7 +58,7 @@ class IngestReportsCommand extends Command
                     flags: JSON_THROW_ON_ERROR,
                 );
 
-                $wasCreated = $this->action->execute($payload);
+                $wasCreated = $this->action->execute($payload, 'manual');
 
                 if ($wasCreated) {
                     $this->info('  Created.');

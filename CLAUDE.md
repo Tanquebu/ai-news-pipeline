@@ -19,7 +19,7 @@ ANP non è isolato: è un nodo in flussi inter-progetto **strategici**, da non l
 **OUT — articoli → sito `/ia/news`.** Gli articoli pubblicati (`kind=article`, `status=published`) alimentano la sezione `/ia/news` di massimilianonicosia.it (import via `pnpm ianews:import` sul repo del sito).
 
 **Due percorsi di ingestion, da non confondere:**
-1. **Report "5 AI"** — `reports:ingest` / `POST /api/reports/ingest`. **Manuale, non schedulato** (scelta deliberata). Alimenta clustering → synthesis → brief.
+1. **Report "5 AI"** — `reports:ingest` (CLI, manuale) / `POST /api/reports/ingest` (canale automatizzato, per agent Claude Code/Codex orchestrati da mac/pm-agent). **Non schedulato via cron** (scelta deliberata). Ogni report traccia `ingest_mode` (manual/automated) e `status` (pre_approved/pending_review/approved): l'ingest manuale è sempre `pre_approved`, quello automated resta `pending_review` (niente embed/cluster) finché non viene approvato dal bottone "Approva" nella UI Report (`POST /api/reports/{report}/approve`, canale primario) o da `reports:approve <id>` (CLI, facoltativo). Alimenta clustering → synthesis → brief.
 2. **Documenti RAG** — `POST /api/documents/ingest`. **Automatico** dal bridge intake sopra. Alimenta la ricerca ibrida FTS+pgvector.
 
 **Giunzione da ricordare:** un documento con `category=news` (percorso 2, `IngestDocumentAction`) crea **anche** un `news_item` che entra nel flusso embed/cluster del percorso 1. Quindi il clustering è alimentato **sia** dai report manuali **sia**, in automatico, dalle news del feed intake — i due percorsi non sono del tutto separati.
@@ -50,6 +50,7 @@ ANP non è isolato: è un nodo in flussi inter-progetto **strategici**, da non l
 ./vendor/bin/sail artisan reports:ingest --path=<path>        # path custom (file o directory), sposta in storage/reports/ingested
 ./vendor/bin/sail artisan reports:ingest --path=<p> --move=<d> # path e destinazione custom
 ./vendor/bin/sail artisan reports:reprocess <report_id>
+./vendor/bin/sail artisan reports:approve <report_id>          # facoltativo: idem, da CLI invece che dal bottone "Approva" in UI
 ./vendor/bin/sail artisan clusters:rescore
 ./vendor/bin/sail artisan clusters:archive --dry-run          # archivia cluster non aggiornati (CLUSTER_ARCHIVE_AFTER_DAYS)
 

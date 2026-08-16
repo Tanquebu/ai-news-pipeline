@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\ApproveReportAction;
 use App\Actions\DeleteReportAction;
 use App\Actions\IngestReportAction;
 use App\Http\Controllers\Controller;
@@ -12,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 class ReportController extends Controller
 {
@@ -72,7 +74,7 @@ class ReportController extends Controller
                 'items'       => ['required', 'array'],
             ]);
 
-            $ingested = $action->execute($data);
+            $ingested = $action->execute($data, 'automated');
         } catch (ValidationException $e) {
             $message = collect($e->errors())->flatten()->implode(' ');
 
@@ -82,6 +84,17 @@ class ReportController extends Controller
         return $ingested
             ? response()->json(['status' => 'ingested'], 201)
             : response()->json(['status' => 'duplicate'], 200);
+    }
+
+    public function approve(Report $report, ApproveReportAction $action): JsonResponse
+    {
+        try {
+            $action->execute($report);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+
+        return response()->json($report->fresh());
     }
 
     public function destroy(Report $report, DeleteReportAction $action): Response

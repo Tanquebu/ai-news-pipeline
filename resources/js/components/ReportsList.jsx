@@ -221,6 +221,8 @@ function ReportDetailModal({ reportId, onClose, onUpdate }) {
     const [report, setReport] = useState(null);
     const [error, setError] = useState(null);
     const [archiving, setArchiving] = useState(false);
+    const [approving, setApproving] = useState(false);
+    const [approveError, setApproveError] = useState(null);
 
     useEffect(() => {
         api.getReport(reportId)
@@ -236,14 +238,32 @@ function ReportDetailModal({ reportId, onClose, onUpdate }) {
             .finally(() => setArchiving(false));
     };
 
+    const handleApprove = () => {
+        setApproving(true);
+        setApproveError(null);
+        api.approveReport(reportId)
+            .then((updated) => { setReport({ ...report, ...updated }); onUpdate(); })
+            .catch((err) => setApproveError(err.message))
+            .finally(() => setApproving(false));
+    };
+
     return (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
             <div className="bg-surface rounded-modal shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col">
-                <div className="p-6 border-b border-border flex justify-between items-center shrink-0">
-                    <div className="flex items-center gap-3">
+                <div className="p-6 border-b border-border flex flex-wrap justify-between items-center gap-3 shrink-0">
+                    <div className="flex items-center gap-3 flex-wrap min-w-0">
                         <h2 className="text-lg font-semibold">
-                            Report {report ? `— ${report.source_ai} (${report.report_date})` : ''}
+                            Report {report ? `— ${report.source_ai} (${new Date(report.report_date).toLocaleDateString('it-IT')})` : ''}
                         </h2>
+                        {report?.status === 'pending_review' && (
+                            <span className="text-xs bg-warning-soft text-warning px-1.5 py-0.5 rounded">Da approvare</span>
+                        )}
+                        {report && report.status === 'pending_review' && (
+                            <button onClick={handleApprove} disabled={approving}
+                                    className="text-xs bg-primary text-on-primary px-2 py-1 rounded hover:bg-primary-hover disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
+                                {approving ? 'Approvazione…' : 'Approva'}
+                            </button>
+                        )}
                         {report && (
                             <button onClick={toggleArchive} disabled={archiving}
                                     className="text-xs border border-border px-2 py-1 rounded hover:bg-surface-muted disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
@@ -251,10 +271,11 @@ function ReportDetailModal({ reportId, onClose, onUpdate }) {
                             </button>
                         )}
                     </div>
-                    <button onClick={onClose} className="text-fg-muted hover:text-fg-secondary text-2xl leading-none">&times;</button>
+                    <button onClick={onClose} className="text-fg-muted hover:text-fg-secondary text-2xl leading-none shrink-0 ml-auto">&times;</button>
                 </div>
                 <div className="p-6 overflow-y-auto flex-1">
                     {error && <p className="text-sm text-danger">{error}</p>}
+                    {approveError && <p className="text-sm text-danger mb-3">{approveError}</p>}
                     {!report && !error && <p className="text-fg-muted">Caricamento…</p>}
                     {report && report.news_items?.length === 0 && (
                         <p className="text-fg-muted">Nessuna notizia in questo report.</p>
@@ -361,8 +382,11 @@ export default function ReportsList() {
                         onClick={() => setDetailId(r.id)}
                         className="bg-surface border border-border rounded-card p-4 shadow-sm flex justify-between items-center gap-4 cursor-pointer hover:bg-surface-muted">
                         <div>
-                            <p className="font-medium flex items-center gap-2">
-                                {r.report_date}
+                            <p className="font-medium flex items-center gap-2 flex-wrap">
+                                {new Date(r.report_date).toLocaleDateString('it-IT')}
+                                {r.status === 'pending_review' && (
+                                    <span className="text-xs bg-warning-soft text-warning px-1.5 py-0.5 rounded">Da approvare</span>
+                                )}
                                 <ProcessingBadge total={r.news_items_count} processed={r.processed_items_count} />
                                 {r.archived_at && (
                                     <span className="text-xs bg-surface-muted text-fg-muted px-1.5 py-0.5 rounded">Archiviato</span>

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Jobs\EmbedNewsItemJob;
 use App\Models\Cluster;
 use App\Models\NewsItem;
 use App\Models\Publication;
 use App\Models\Report;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Tests\TestCase;
 
 class ReportApiTest extends TestCase
@@ -65,6 +67,24 @@ class ReportApiTest extends TestCase
             'consensus_count' => 1,
             'status'          => 'active',
         ], $overrides));
+    }
+
+    private function validAutomatedPayload(string $sourceAi): array
+    {
+        return [
+            'source_ai'   => $sourceAi,
+            'report_date' => '2026-07-28',
+            'items'       => [
+                [
+                    'section'  => 'strategic',
+                    'title'    => 'Test item',
+                    'summary'  => 'Summary.',
+                    'entities' => [],
+                    'raw_tags' => [],
+                    'sources'  => [],
+                ],
+            ],
+        ];
     }
 
     // --- tests ---
@@ -265,5 +285,60 @@ class ReportApiTest extends TestCase
             ->assertJsonCount(1, 'data');
 
         $this->assertSame($archived->id, $response->json('data.0.id'));
+    }
+
+    public function test_ingest_endpoint_creates_report_as_automated_pending_review(): void
+    {
+        Bus::fake();
+
+        $response = $this->authed()->postJson('/api/reports/ingest', $this->validAutomatedPayload('codex'));
+
+        $response->assertCreated();
+        $this->assertDatabaseHas('reports', [
+            'source_ai'   => 'codex',
+            'ingest_mode' => 'automated',
+            'status'      => 'pending_review',
+        ]);
+        Bus::assertNotDispatched(EmbedNewsItemJob::class);
+    }
+
+    public function test_ingest_endpoint_rejects_source_ai_outside_automated_whitelist(): void
+    {
+        $response = $this->authed()->postJson('/api/reports/ingest', $this->validAutomatedPayload('gpt-5'));
+
+        $response->assertStatus(422);
+        $this->assertDatabaseCount('reports', 0);
+    }
+
+    public function test_approve_endpoint_transitions_pending_review_and_dispatches_embed_job(): void
+    {
+        Bus::fake();
+
+        $report = $this->makeReport(['ingest_mode' => 'automated', 'status' => 'pending_review']);
+        $this->makeNewsItem($report);
+
+        $response = $this->authed()->postJson("/api/reports/{$report->id}/approve");
+
+        $response->assertOk()->assertJsonPath('status', 'approved');
+        $this->assertSame('approved', $report->fresh()->status);
+        Bus::assertDispatchedTimes(EmbedNewsItemJob::class, 1);
+    }
+
+    public function test_approve_endpoint_rejects_report_not_pending_review(): void
+    {
+        Bus::fake();
+
+        $report = $this->makeReport(['ingest_mode' => 'manual', 'status' => 'pre_approved']);
+
+        $response = $this->authed()->postJson("/api/reports/{$report->id}/approve");
+
+        $response->assertStatus(422);
+        Bus::assertNothingDispatched();
+    }
+
+    public function test_approve_endpoint_returns_404_for_nonexistent_report(): void
+    {
+        $this->authed()->postJson('/api/reports/99999/approve')
+            ->assertNotFound();
     }
 }

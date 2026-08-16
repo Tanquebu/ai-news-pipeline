@@ -54,6 +54,8 @@ export const api = {
 
     deleteReport: (id) => request('DELETE', `/reports/${id}`),
 
+    approveReport: (id) => request('POST', `/reports/${id}/approve`),
+
     archiveReport: (id) => request('POST', `/reports/${id}/archive`),
 
     unarchiveReport: (id) => request('POST', `/reports/${id}/unarchive`),

@@ -15,28 +15,47 @@ use App\Support\CanonicalJson;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 class IngestReportAction
 {
     /**
+     * source_ai ammessi quando ingest_mode=automated: gli agent (Claude Code, Codex)
+     * devono autoidentificarsi con questi slug canonici, non col nome del modello
+     * sottostante (es. "gpt-5"), per restare distinguibili dai report da chat.
+     */
+    private const AUTOMATED_SOURCE_AIS = ['claude-code', 'codex'];
+
+    private const INGEST_MODES = ['manual', 'automated'];
+
+    /**
      * @return bool true if ingested, false if skipped (duplicate)
      * @throws ValidationException
      */
-    public function execute(array $payload): bool
+    public function execute(array $payload, string $ingestMode): bool
     {
+        if (! in_array($ingestMode, self::INGEST_MODES, true)) {
+            throw new InvalidArgumentException("Invalid ingest mode: {$ingestMode}");
+        }
+
         $hash = CanonicalJson::hash($payload);
 
         if (Report::where('payload_hash', $hash)->exists()) {
             return false;
         }
 
-        Validator::make($payload, $this->rules())->validate();
+        Validator::make($payload, $this->rules($ingestMode))->validate();
 
-        DB::transaction(function () use ($payload, $hash) {
+        $status = $ingestMode === 'automated' ? 'pending_review' : 'pre_approved';
+
+        DB::transaction(function () use ($payload, $hash, $ingestMode, $status) {
             $report = Report::create([
                 'report_date'  => $payload['report_date'],
                 'source_ai'    => $payload['source_ai'],
+                'ingest_mode'  => $ingestMode,
+                'status'       => $status,
                 'payload'      => $payload,
                 'payload_hash' => $hash,
                 'ingested_at'  => now(),
@@ -44,18 +63,25 @@ class IngestReportAction
 
             foreach ($payload['items'] as $item) {
                 $newsItem = $this->ingestItem($report, $item);
-                EmbedNewsItemJob::dispatch($newsItem->id);
+
+                if ($status !== 'pending_review') {
+                    EmbedNewsItemJob::dispatch($newsItem->id);
+                }
             }
         });
 
         return true;
     }
 
-    private function rules(): array
+    private function rules(string $ingestMode): array
     {
+        $sourceAiRules = $ingestMode === 'automated'
+            ? ['required', 'string', Rule::in(self::AUTOMATED_SOURCE_AIS)]
+            : ['required', 'string'];
+
         return [
             'report_date'                   => ['required', 'date_format:Y-m-d'],
-            'source_ai'                     => ['required', 'string'],
+            'source_ai'                     => $sourceAiRules,
             'items'                         => ['required', 'array'],
             'items.*.section'               => ['required', 'string', 'in:strategic,technical,tooling'],
             'items.*.title'                 => ['required', 'string'],

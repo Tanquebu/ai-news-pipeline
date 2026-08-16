@@ -95,6 +95,8 @@ class IngestReportsCommandTest extends TestCase
         $this->assertDatabaseHas('reports', [
             'report_date' => '2026-05-15',
             'source_ai'   => 'claude-opus-4-7',
+            'ingest_mode' => 'manual',
+            'status'      => 'pre_approved',
         ]);
 
         $this->assertDatabaseHas('news_item_sources', ['name' => 'TechCrunch', 'position' => 0]);

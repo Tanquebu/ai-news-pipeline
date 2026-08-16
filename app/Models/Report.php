@@ -12,6 +12,8 @@ class Report extends Model
     protected $fillable = [
         'report_date',
         'source_ai',
+        'ingest_mode',
+        'status',
         'payload',
         'payload_hash',
         'ingested_at',
