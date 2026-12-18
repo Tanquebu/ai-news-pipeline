@@ -1,5 +1,7 @@
 # CLAUDE.md — AI News Pipeline
 
+> ⏸ **Spento dal 18/12/2026** (inutilizzato): container fermi, cron e task pm-agent sospesi, dati intatti. Dettagli e come riaccendere: `docs/spegnimento-2026-12-18.md`.
+
 ## Cosa è questo progetto
 
 Backend Laravel per raccogliere, deduplicare, taggare e curare report quotidiani sull'AI prodotti da più LLM (Claude, GPT, Gemini, ecc.) con un prompt unificato. Il sistema elabora i report grezzi in cluster di notizie con score di rilevanza, e genera bozze di contenuti divulgativi (post LinkedIn, articoli) per pubblicazione previa review umana.
